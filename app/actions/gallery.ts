@@ -20,6 +20,7 @@ export type GalleryImageRecord = {
 };
 
 function refreshGallery() {
+  revalidatePath("/");
   revalidatePath("/gallery");
   revalidatePath("/admin/gallery");
   revalidatePath("/admin/dashboard");
@@ -46,13 +47,15 @@ function normalizeGalleryImage(row: GalleryImageRecord): GalleryImageRecord {
 const gallerySort = { sortOrder: 1 as const, createdAt: -1 as const };
 
 /** Active images for the public gallery page (safe fallback to []). */
-export async function listPublishedGallery(): Promise<GalleryImageRecord[]> {
+export async function listPublishedGallery(
+  limit?: number,
+): Promise<GalleryImageRecord[]> {
   try {
     if (!process.env.MONGODB_URI) return [];
     await dbConnect();
-    const rows = await GalleryImage.find({ isActive: { $ne: false } })
-      .sort(gallerySort)
-      .lean();
+    let query = GalleryImage.find({ isActive: { $ne: false } }).sort(gallerySort);
+    if (limit && limit > 0) query = query.limit(limit);
+    const rows = await query.lean();
     return rows.map((row) =>
       normalizeGalleryImage(serializeDoc<GalleryImageRecord>(row)),
     );

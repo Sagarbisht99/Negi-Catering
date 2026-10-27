@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { listPublishedBlogs } from "@/app/actions/blogs";
+import { listPublishedGallery } from "@/app/actions/gallery";
 import { listPublishedServices } from "@/app/actions/services";
 import BlogSection from "@/components/BlogSection";
 import CollaborationSection from "@/components/CollaborationSection";
 import Faq from "@/components/Faq";
+import HomeGalleryPreview from "@/components/HomeGalleryPreview";
 import Hero from "@/components/Hero";
 import HomeCta from "@/components/HomeCta";
 import HowItWorks from "@/components/HowItWorks";
@@ -34,9 +36,10 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default async function Home() {
-  const [services, blogs] = await Promise.all([
+  const [services, blogs, gallery] = await Promise.all([
     listPublishedServices(10),
     listPublishedBlogs(4),
+    listPublishedGallery(4),
   ]);
 
   return (
@@ -55,6 +58,7 @@ export default async function Home() {
       />
       <Hero />
       <Occasions initialServices={services} />
+      <HomeGalleryPreview images={gallery} />
       <StatsBanner />
       <WhyChooseUs />
       <MenuHighlight />
