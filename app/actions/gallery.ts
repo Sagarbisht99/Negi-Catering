@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { deleteImage, uploadGalleryImage } from "@/lib/imagekit";
+import { deleteImage, uploadGalleryMedia } from "@/lib/imagekit";
+import { videoPosterUrl, type MediaKind } from "@/lib/media";
 import { GalleryImage } from "@/lib/models/GalleryImage";
 import { dbConnect } from "@/lib/mongodb";
 import { serializeDoc } from "@/lib/serialize";
@@ -12,6 +13,9 @@ export type GalleryImageRecord = {
   id: string;
   image: string;
   fileId?: string;
+  /** Poster frame URL (videos only) */
+  thumbnail?: string;
+  type?: MediaKind;
   caption: string;
   isActive: boolean;
   sortOrder: number;
@@ -30,15 +34,22 @@ function refreshGallery() {
 
 function readFields(formData: FormData) {
   return parseWithZod(galleryFieldsSchema, {
+    type: formData.get("type") === "video" ? "video" : "image",
     caption: String(formData.get("caption") ?? ""),
     isActive: formData.get("isActive") === "on",
   });
 }
 
 function normalizeGalleryImage(row: GalleryImageRecord): GalleryImageRecord {
+  const type: MediaKind = row.type === "video" ? "video" : "image";
   return {
     ...row,
     caption: row.caption ?? "",
+    type,
+    thumbnail:
+      type === "video"
+        ? row.thumbnail || videoPosterUrl(row.image)
+        : undefined,
     isActive: row.isActive !== false,
     sortOrder: typeof row.sortOrder === "number" ? row.sortOrder : 100,
   };
@@ -73,14 +84,14 @@ export async function listGallery(): Promise<GalleryImageRecord[]> {
   );
 }
 
-/** Add a gallery image — image file is required (images only). */
+/** Add gallery media — an image or video file is required. */
 export async function createGalleryImage(formData: FormData) {
   await requireAdmin();
   const fields = readFields(formData);
 
-  const imageFile = formData.get("image") as File | null;
-  const { url, fileId } = await uploadGalleryImage(imageFile);
-  if (!url) throw new Error("Image is required");
+  const mediaFile = formData.get("image") as File | null;
+  const media = await uploadGalleryMedia(mediaFile);
+  if (!media.url || !media.type) throw new Error("Image or video is required");
 
   await dbConnect();
   const last = await GalleryImage.findOne()
@@ -93,9 +104,12 @@ export async function createGalleryImage(formData: FormData) {
       : await GalleryImage.countDocuments();
 
   await GalleryImage.create({
-    ...fields,
-    image: url,
-    fileId,
+    caption: fields.caption,
+    isActive: fields.isActive,
+    type: media.type,
+    thumbnail: media.thumbnail,
+    image: media.url,
+    fileId: media.fileId,
     sortOrder: nextOrder,
   });
   refreshGallery();
@@ -109,17 +123,28 @@ export async function updateGalleryImage(id: string, formData: FormData) {
   const existing = await GalleryImage.findById(id);
   if (!existing) throw new Error("Gallery image not found");
 
-  const imageFile = formData.get("image") as File | null;
-  const { url, fileId } = await uploadGalleryImage(imageFile, existing.image);
+  const mediaFile = formData.get("image") as File | null;
+  const media = await uploadGalleryMedia(mediaFile, existing.image);
 
-  if (fileId && existing.fileId && fileId !== existing.fileId) {
+  if (media.fileId && existing.fileId && media.fileId !== existing.fileId) {
     await deleteImage(existing.fileId as string);
   }
 
+  const nextType: MediaKind = media.type ?? fields.type;
+  const nextThumbnail =
+    nextType === "video"
+      ? media.thumbnail ||
+        (existing.type === "video" ? existing.thumbnail : undefined) ||
+        videoPosterUrl(media.url)
+      : undefined;
+
   existing.set({
-    ...fields,
-    image: url,
-    fileId: fileId ?? existing.fileId,
+    caption: fields.caption,
+    isActive: fields.isActive,
+    type: nextType,
+    thumbnail: nextThumbnail,
+    image: media.url,
+    fileId: media.fileId ?? existing.fileId,
   });
   await existing.save();
   refreshGallery();

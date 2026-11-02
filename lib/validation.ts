@@ -146,6 +146,7 @@ export const offerFieldsSchema = z.object({
 });
 
 export const galleryFieldsSchema = z.object({
+  type: z.enum(["image", "video"]),
   caption: z.string().trim().max(160, "Caption is too long (max 160)"),
   isActive: z.boolean(),
 });

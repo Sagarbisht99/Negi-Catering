@@ -1,6 +1,7 @@
 import ImageKit, { toFile } from "@imagekit/nodejs";
 
 const DEFAULT_MAX_BYTES = 5_000_000;
+const DEFAULT_MAX_VIDEO_BYTES = 25_000_000;
 
 const FOLDERS = {
   services: "/negi-catering/services",
@@ -39,6 +40,17 @@ function isImageFile(file: File) {
   if (file.type.startsWith("image/")) return true;
   // OS drag-drop often sends empty MIME — accept by extension
   return /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file.name);
+}
+
+function isVideoFile(file: File) {
+  if (file.type.startsWith("video/")) return true;
+  return /\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name);
+}
+
+function fileExtension(file: File, fallback = "jpg") {
+  const fromName = file.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+  const fromMime = file.type.split("/")[1]?.split(";")[0]?.toLowerCase();
+  return (fromName || fromMime || fallback).replace("jpeg", "jpg");
 }
 
 function validateImageFile(file: File, maxBytes: number) {
@@ -89,6 +101,83 @@ export async function uploadImage(
 
     console.log("[uploadImage] ok", response.url);
     return { url: response.url, fileId: response.fileId };
+  } catch (err) {
+    console.error("[ImageKit]", err);
+    const message = err instanceof Error ? err.message : "ImageKit upload failed";
+    if (message.toLowerCase().includes("connection")) {
+      throw new Error("Could not reach ImageKit. Check internet and try again.");
+    }
+    throw new Error(message);
+  }
+}
+
+export type GalleryMediaUpload = {
+  url: string;
+  fileId?: string;
+  type?: "image" | "video";
+  /** Poster frame URL (videos only) */
+  thumbnail?: string;
+};
+
+/**
+ * Gallery upload — accepts images and videos. Videos get an ImageKit-generated
+ * poster frame so grids never have to download the video itself.
+ */
+export async function uploadGalleryMedia(
+  file: File | null,
+  fallback = "",
+  maxImageBytes = DEFAULT_MAX_BYTES,
+  maxVideoBytes = DEFAULT_MAX_VIDEO_BYTES,
+): Promise<GalleryMediaUpload> {
+  if (!file || file.size === 0) {
+    return { url: fallback };
+  }
+
+  const video = isVideoFile(file);
+  const maxBytes = video ? maxVideoBytes : maxImageBytes;
+
+  if (file.size > maxBytes) {
+    throw new Error(
+      `${video ? "Video" : "Image"} must be ${Math.round(maxBytes / 1_000_000)}MB or smaller`,
+    );
+  }
+  if (!video && !isImageFile(file)) {
+    throw new Error("Please upload an image or video file");
+  }
+  if (!isImageKitConfigured()) {
+    throw new Error("ImageKit credentials are not configured in env.");
+  }
+
+  const extension = fileExtension(file, video ? "mp4" : "jpg");
+  const fileName = `gallery-${Date.now()}.${extension}`;
+  const mime =
+    file.type ||
+    (video
+      ? `video/${extension === "mov" ? "quicktime" : extension}`
+      : `image/${extension === "jpg" ? "jpeg" : extension}`);
+
+  try {
+    const uploadFile = await toFile(await file.arrayBuffer(), fileName, {
+      type: mime,
+    });
+    const response = await getImageKit().files.upload({
+      file: uploadFile,
+      fileName,
+      folder: FOLDERS.gallery,
+    });
+
+    if (!response.url) {
+      throw new Error("ImageKit upload failed");
+    }
+
+    return {
+      url: response.url,
+      fileId: response.fileId,
+      type: video ? "video" : "image",
+      thumbnail: video
+        ? response.thumbnailUrl || `${response.url}/ik-thumbnail.jpg`
+        : undefined,
+    };
   } catch (err) {
     console.error("[ImageKit]", err);
     const message = err instanceof Error ? err.message : "ImageKit upload failed";
@@ -190,9 +279,5 @@ export const uploadOfferImage = (file: File | null, fallback = "") =>
   uploadImage(file, "offers", "offer", fallback);
 
 export const deleteOfferImage = deleteImage;
-
-/** Gallery upload — images only, enforced by uploadImage(). */
-export const uploadGalleryImage = (file: File | null, fallback = "") =>
-  uploadImage(file, "gallery", "gallery", fallback);
 
 export const deleteGalleryImage = deleteImage;

@@ -22,7 +22,7 @@ const titles: Record<string, { title: string; subtitle: string }> = {
   "/admin/dashboard": { title: "Dashboard", subtitle: "Overview of your catering" },
   "/admin/enquiries": { title: "Enquiries", subtitle: "Website leads" },
   "/admin/applications": { title: "Applications", subtitle: "Careers page applicants" },
-  "/admin/gallery": { title: "Gallery", subtitle: "Photos shown on the website" },
+  "/admin/gallery": { title: "Gallery", subtitle: "Photos & videos on the website" },
   "/admin/services": { title: "Services", subtitle: "Manage offerings" },
   "/admin/blogs": { title: "Blogs", subtitle: "Posts and SEO" },
   "/admin/offers": { title: "Offer banner", subtitle: "ImageKit popup" },

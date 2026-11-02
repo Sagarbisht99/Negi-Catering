@@ -1,16 +1,26 @@
 "use client";
 
 import { importLocalImage } from "@/app/actions/localImage";
+import { isVideo, mediaThumbnail } from "@/lib/media";
 import Image from "next/image";
 import { ChangeEvent, DragEvent, useEffect, useId, useRef, useState } from "react";
 
 const DEFAULT_MAX_BYTES = 5_000_000;
+const DEFAULT_MAX_VIDEO_BYTES = 25_000_000;
+const VIDEO_PATH_RE = /\.(mp4|webm|mov|m4v|ogv)$/i;
 
 type ImageDropzoneProps = {
   name?: string;
   required?: boolean;
   existingImage?: string;
+  /** Set when the existing media is a video */
+  existingVideo?: boolean;
+  /** Poster frame for an existing video */
+  existingThumbnail?: string;
+  /** "image" (default) or "media" to also allow videos */
+  accept?: "image" | "media";
   maxBytes?: number;
+  maxVideoBytes?: number;
   label?: string;
   onFileSelect: (file: File | null) => void;
 };
@@ -26,6 +36,11 @@ function isImageFile(file: File) {
     return /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file.name) || !file.name.includes(".");
   }
   return file.type.startsWith("image/") || /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file.name);
+}
+
+function isVideoFile(file: File) {
+  if (file.type.startsWith("video/")) return true;
+  return VIDEO_PATH_RE.test(file.name);
 }
 
 function takeDroppedFile(dt: DataTransfer | null): File | null {
@@ -62,17 +77,21 @@ export default function ImageDropzone({
   name = "image",
   required = false,
   existingImage,
+  existingVideo = false,
+  existingThumbnail,
+  accept = "image",
   maxBytes = DEFAULT_MAX_BYTES,
+  maxVideoBytes = DEFAULT_MAX_VIDEO_BYTES,
   label = "Image",
   onFileSelect,
 }: ImageDropzoneProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
-  const onFileSelectRef = useRef(onFileSelect);
-  onFileSelectRef.current = onFileSelect;
 
+  const allowsVideo = accept === "media";
   const [preview, setPreview] = useState<string | null>(null);
+  const [previewKind, setPreviewKind] = useState<"image" | "video">("image");
   const [fileName, setFileName] = useState("");
   const [fileSize, setFileSize] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -94,18 +113,30 @@ export default function ImageDropzone({
       previewUrlRef.current = null;
     }
     setPreview(null);
+    setPreviewKind("image");
     if (inputRef.current) inputRef.current.value = "";
-    onFileSelectRef.current(null);
+    onFileSelect(null);
   };
 
   const applyFile = (file: File) => {
-    if (!isImageFile(file)) {
+    const video = isVideoFile(file);
+
+    if (video && !allowsVideo) {
       setError("Please upload an image file (PNG, JPG, WEBP, etc.)");
       return;
     }
+    if (!video && !isImageFile(file)) {
+      setError(
+        allowsVideo
+          ? "Please upload an image or video file (PNG, JPG, WEBP, MP4, WEBM)"
+          : "Please upload an image file (PNG, JPG, WEBP, etc.)",
+      );
+      return;
+    }
 
-    if (file.size > maxBytes) {
-      setError(`Image must be ${formatSize(maxBytes)} or smaller`);
+    const limit = video ? maxVideoBytes : maxBytes;
+    if (file.size > limit) {
+      setError(`${video ? "Video" : "Image"} must be ${formatSize(limit)} or smaller`);
       return;
     }
 
@@ -114,10 +145,11 @@ export default function ImageDropzone({
     const url = URL.createObjectURL(file);
     previewUrlRef.current = url;
     setPreview(url);
+    setPreviewKind(video ? "video" : "image");
     setFileName(file.name);
     setFileSize(file.size);
     setError("");
-    onFileSelectRef.current(file);
+    onFileSelect(file);
 
     if (inputRef.current) {
       try {
@@ -140,6 +172,11 @@ export default function ImageDropzone({
     const localPath = droppedPath(dt);
     if (!localPath) {
       setError("Could not read that file. Click the box to browse.");
+      return;
+    }
+
+    if (VIDEO_PATH_RE.test(localPath)) {
+      setError("For videos, click the box to browse and select the file.");
       return;
     }
 
@@ -188,9 +225,22 @@ export default function ImageDropzone({
     if (file) applyFile(file);
   };
 
-  const displayImage = preview ?? existingImage;
   const hasNewFile = Boolean(preview);
-  const maxLabel = formatSize(maxBytes);
+  const previewIsVideo = hasNewFile ? previewKind === "video" : existingVideo && Boolean(existingImage);
+  const imagePreview = hasNewFile
+    ? previewKind === "image"
+      ? preview
+      : null
+    : existingVideo
+      ? existingThumbnail || mediaThumbnail({ id: "existing", image: existingImage ?? "", type: "video", thumbnail: existingThumbnail })
+      : existingImage;
+  const mediaPreview = hasNewFile
+    ? preview
+    : existingImage && isVideo({ image: existingImage, type: existingVideo ? "video" : "image" })
+      ? existingImage
+      : null;
+  const hasPreview = Boolean(imagePreview || mediaPreview);
+  const maxLabel = `${formatSize(maxBytes)}${allowsVideo ? ` · video ${formatSize(maxVideoBytes)}` : ""}`;
 
   return (
     <div className="space-y-2">
@@ -229,6 +279,7 @@ export default function ImageDropzone({
           ref={inputRef}
           type="file"
           name={name}
+          accept={allowsVideo ? "image/*,video/*" : "image/*"}
           tabIndex={-1}
           onChange={onInputChange}
           onClick={(e) => e.stopPropagation()}
@@ -238,22 +289,34 @@ export default function ImageDropzone({
         {dragging || loading ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-terracotta/15">
             <span className="rounded-full bg-[#141414]/95 px-4 py-2 text-sm font-semibold text-terracotta-soft">
-              {loading ? "Reading image..." : "Drop image here"}
+              {loading ? "Reading file..." : allowsVideo ? "Drop image or video here" : "Drop image here"}
             </span>
           </div>
         ) : null}
 
         <div className="pointer-events-none">
-          {displayImage ? (
+          {hasPreview ? (
             <div className="space-y-3 p-4">
-              <Image
-                src={displayImage}
-                alt="Upload preview"
-                width={800}
-                height={400}
-                unoptimized
-                className="mx-auto max-h-52 w-full rounded-lg object-contain"
-              />
+              {previewIsVideo && mediaPreview ? (
+                <video
+                  src={mediaPreview}
+                  poster={imagePreview ?? undefined}
+                  muted
+                  playsInline
+                  controls
+                  preload="metadata"
+                  className="mx-auto max-h-52 w-full rounded-lg bg-black object-contain"
+                />
+              ) : imagePreview ? (
+                <Image
+                  src={imagePreview}
+                  alt="Upload preview"
+                  width={800}
+                  height={400}
+                  unoptimized
+                  className="mx-auto max-h-52 w-full rounded-lg object-contain"
+                />
+              ) : null}
               {hasNewFile ? (
                 <div className="rounded-lg bg-white/5 px-3 py-2 text-left">
                   <p className="truncate text-sm font-medium text-zinc-200">{fileName}</p>
@@ -268,9 +331,13 @@ export default function ImageDropzone({
           ) : (
             <div className="flex min-h-[180px] flex-col items-center justify-center space-y-2 px-4 py-10 text-center">
               <UploadIcon dragging={dragging} />
-              <p className="text-sm font-medium text-zinc-300">Drag & drop your image here</p>
+              <p className="text-sm font-medium text-zinc-300">
+                Drag & drop your {allowsVideo ? "image or video" : "image"} here
+              </p>
               <p className="text-xs text-zinc-500">or click to browse</p>
-              <p className="text-xs text-zinc-600">PNG, JPG, WEBP · max {maxLabel}</p>
+              <p className="text-xs text-zinc-600">
+                {allowsVideo ? "PNG, JPG, WEBP, MP4, WEBM" : "PNG, JPG, WEBP"} · max {maxLabel}
+              </p>
             </div>
           )}
         </div>

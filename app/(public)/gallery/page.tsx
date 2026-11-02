@@ -39,7 +39,9 @@ export default async function GalleryPage() {
                   "@context": "https://schema.org",
                   "@type": "ImageGallery",
                   name: `Gallery | ${site.brand.fullName}`,
-                  image: images.slice(0, 24).map((item) => item.image),
+                  image: images
+                    .slice(0, 24)
+                    .map((item) => item.thumbnail ?? item.image),
                 },
               ]
             : []),
@@ -76,6 +78,8 @@ export default async function GalleryPage() {
             items={images.map((item) => ({
               id: item.id,
               image: item.image,
+              thumbnail: item.thumbnail,
+              type: item.type,
               caption: item.caption,
             }))}
           />

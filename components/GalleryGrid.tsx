@@ -2,10 +2,13 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
+import { isVideo, mediaThumbnail, type MediaKind } from "@/lib/media";
 
 export type GalleryItem = {
   id: string;
   image: string;
+  thumbnail?: string;
+  type?: MediaKind;
   caption?: string;
 };
 
@@ -48,29 +51,49 @@ export default function GalleryGrid({ items }: { items: GalleryItem[] }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-        {items.map((item, index) => (
-          <div key={item.id} className="min-w-0">
-            <button
-              type="button"
-              onClick={() => setActive(index)}
-              aria-label={item.caption || `Open gallery image ${index + 1}`}
-              className="group relative block aspect-square w-full overflow-hidden rounded-xl bg-ivory-deep ring-1 ring-line transition hover:ring-terracotta/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
-            >
-              <Image
-                src={item.image}
-                alt={item.caption || `Negi Caterers gallery image ${index + 1}`}
-                fill
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                className="object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-            </button>
-            {item.caption ? (
-              <p className="mt-2 line-clamp-2 text-sm font-semibold leading-5 text-ink">
-                {item.caption}
-              </p>
-            ) : null}
-          </div>
-        ))}
+        {items.map((item, index) => {
+          const video = isVideo(item);
+          const poster = mediaThumbnail(item);
+          return (
+            <div key={item.id} className="min-w-0">
+              <button
+                type="button"
+                onClick={() => setActive(index)}
+                aria-label={
+                  item.caption ||
+                  `${video ? "Play gallery video" : "Open gallery image"} ${index + 1}`
+                }
+                className="group relative block aspect-square w-full overflow-hidden rounded-xl bg-ivory-deep ring-1 ring-line transition hover:ring-terracotta/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+              >
+                {poster ? (
+                  <Image
+                    src={poster}
+                    alt={item.caption || `Negi Caterers gallery ${video ? "video" : "image"} ${index + 1}`}
+                    fill
+                    sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                ) : (
+                  <span className="absolute inset-0 flex items-center justify-center bg-ink/10 text-xs font-semibold text-muted">
+                    Video
+                  </span>
+                )}
+                {video ? (
+                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/35">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-ink shadow-lg">
+                      <PlayIcon />
+                    </span>
+                  </span>
+                ) : null}
+              </button>
+              {item.caption ? (
+                <p className="mt-2 line-clamp-2 text-sm font-semibold leading-5 text-ink">
+                  {item.caption}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
 
       {current ? (
@@ -108,13 +131,25 @@ export default function GalleryGrid({ items }: { items: GalleryItem[] }) {
             ) : null}
 
             <div className="relative h-full max-h-[78vh] w-full">
-              <Image
-                src={current.image}
-                alt={current.caption || "Negi Caterers gallery image"}
-                fill
-                sizes="100vw"
-                className="object-contain"
-              />
+              {isVideo(current) ? (
+                <video
+                  key={current.id}
+                  src={current.image}
+                  poster={mediaThumbnail(current)}
+                  controls
+                  playsInline
+                  preload="none"
+                  className="h-full max-h-[78vh] w-full object-contain"
+                />
+              ) : (
+                <Image
+                  src={current.image}
+                  alt={current.caption || "Negi Caterers gallery image"}
+                  fill
+                  sizes="100vw"
+                  className="object-contain"
+                />
+              )}
             </div>
 
             {items.length > 1 ? (
@@ -142,6 +177,14 @@ export default function GalleryGrid({ items }: { items: GalleryItem[] }) {
         </div>
       ) : null}
     </>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M9 7.2v9.6L17 12 9 7.2Z" fill="currentColor" />
+    </svg>
   );
 }
 

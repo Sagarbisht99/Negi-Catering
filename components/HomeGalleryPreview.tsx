@@ -1,4 +1,5 @@
 import type { GalleryImageRecord } from "@/app/actions/gallery";
+import { isVideo, mediaThumbnail } from "@/lib/media";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -39,29 +40,57 @@ export default function HomeGalleryPreview({
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-        {images.map((item, index) => (
-          <Link
-            key={item.id}
-            href="/gallery"
-            aria-label={item.caption || `View gallery photo ${index + 1}`}
-            className="group relative aspect-[4/3] overflow-hidden rounded-xl bg-ivory-deep ring-1 ring-line"
-          >
-            <Image
-              src={item.image}
-              alt={item.caption || `Negi Caterers gallery photo ${index + 1}`}
-              fill
-              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 300px"
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
-              quality={75}
-            />
-            {item.caption ? (
-              <span className="absolute inset-x-0 bottom-0 line-clamp-2 bg-gradient-to-t from-ink/75 to-transparent px-3 pb-3 pt-8 text-xs font-semibold text-white">
-                {item.caption}
-              </span>
-            ) : null}
-          </Link>
-        ))}
+        {images.map((item, index) => {
+          const video = isVideo(item);
+          const poster = mediaThumbnail(item);
+
+          return (
+            <Link
+              key={item.id}
+              href="/gallery"
+              aria-label={
+                item.caption ||
+                `View gallery ${video ? "video" : "photo"} ${index + 1}`
+              }
+              className="group relative aspect-[4/3] overflow-hidden rounded-xl bg-ivory-deep ring-1 ring-line"
+            >
+              {poster ? (
+                <Image
+                  src={poster}
+                  alt={
+                    item.caption ||
+                    `Negi Caterers gallery ${video ? "video" : "photo"} ${index + 1}`
+                  }
+                  fill
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 300px"
+                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  quality={75}
+                />
+              ) : null}
+              {video ? (
+                <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20 transition group-hover:bg-black/30">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-ink shadow-lg">
+                    <PlayIcon />
+                  </span>
+                </span>
+              ) : null}
+              {item.caption ? (
+                <span className="absolute inset-x-0 bottom-0 line-clamp-2 bg-gradient-to-t from-ink/75 to-transparent px-3 pb-3 pt-8 text-xs font-semibold text-white">
+                  {item.caption}
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
       </div>
     </section>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M9 7.2v9.6L17 12 9 7.2Z" fill="currentColor" />
+    </svg>
   );
 }

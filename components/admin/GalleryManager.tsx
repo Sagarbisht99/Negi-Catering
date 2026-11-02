@@ -34,6 +34,7 @@ import {
 } from "@/components/admin/adminStyles";
 import { usePagination } from "@/components/admin/usePagination";
 import { useToast } from "@/components/Toast";
+import { isVideo, mediaThumbnail, imagekitThumb, type MediaKind } from "@/lib/media";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useMemo, useState } from "react";
 
@@ -45,6 +46,7 @@ export default function GalleryManager() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<GalleryImageRecord | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
+  const [mediaKind, setMediaKind] = useState<MediaKind>("image");
   const [error, setError] = useState("");
   const [viewing, setViewing] = useState<GalleryImageRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<GalleryImageRecord | null>(
@@ -78,8 +80,9 @@ export default function GalleryManager() {
       setOpen(false);
       setEditing(null);
       setImageFile(null);
+      setMediaKind("image");
       setError("");
-      toast.success(editing ? "Image updated" : "Image added to gallery");
+      toast.success(editing ? "Media updated" : "Media added to gallery");
     },
     onError: (err: Error) => {
       setError(err.message);
@@ -93,7 +96,7 @@ export default function GalleryManager() {
       await invalidateLists();
       setDeleteTarget(null);
       setViewing(null);
-      toast.success("Image deleted");
+      toast.success("Media deleted");
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -148,9 +151,11 @@ export default function GalleryManager() {
     const hasFile = uploaded instanceof File && uploaded.size > 0;
 
     if (!editing && !hasFile) {
-      setError("Please choose an image to upload");
+      setError("Please choose an image or video to upload");
       return;
     }
+
+    formData.set("type", mediaKind);
 
     save.mutate(formData);
   };
@@ -178,10 +183,10 @@ export default function GalleryManager() {
         <div className="flex items-center justify-between gap-3 px-5 py-4">
           <div>
             <h1 className="text-base font-semibold text-white">
-              Gallery images
+              Gallery photos &amp; videos
             </h1>
             <p className="mt-1 text-sm text-zinc-500">
-              Only image files can be uploaded. Use ↑ ↓ to change website order.
+              Upload a photo or short video with a title. Use ↑ ↓ to change website order.
             </p>
           </div>
           <button
@@ -190,11 +195,12 @@ export default function GalleryManager() {
             onClick={() => {
               setEditing(null);
               setImageFile(null);
+              setMediaKind("image");
               setError("");
               setOpen(true);
             }}
           >
-            Add image
+            Add media
           </button>
         </div>
 
@@ -209,8 +215,8 @@ export default function GalleryManager() {
         {!gallery.isPending && !rows.length ? (
           <p className="px-5 pb-5 text-sm text-zinc-500">
             {searching
-              ? "No images match your search."
-              : "No gallery images yet. Add the first image."}
+              ? "No media matches your search."
+              : "No gallery media yet. Add the first photo or video."}
           </p>
         ) : null}
 
@@ -220,7 +226,7 @@ export default function GalleryManager() {
               <table className="min-w-full text-left text-sm">
                 <thead className={adminTableHead}>
                   <tr>
-                    <th className="px-5 py-3 font-medium">Image</th>
+                    <th className="px-5 py-3 font-medium">Media</th>
                     <th className="px-5 py-3 font-medium">Status</th>
                     <th className="px-5 py-3 text-right font-medium">Actions</th>
                   </tr>
@@ -240,15 +246,22 @@ export default function GalleryManager() {
                       <tr key={item.id} className={adminTableRow}>
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-3">
-                            <AdminImage
-                              src={item.image}
-                              alt={item.caption || "Gallery image"}
-                              className="h-12 w-12 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
-                            />
+                            <div className="relative shrink-0">
+                              <AdminImage
+                                src={imagekitThumb(mediaThumbnail(item), 96)}
+                                alt={item.caption || "Gallery media"}
+                                className="h-12 w-12 rounded-lg object-cover ring-1 ring-white/10"
+                              />
+                              {isVideo(item) ? (
+                                <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-black/45">
+                                  <PlayIcon />
+                                </span>
+                              ) : null}
+                            </div>
                             <span className="min-w-0 truncate text-zinc-300">
                               {item.caption || (
                                 <span className="text-zinc-600">
-                                  No caption
+                                  {isVideo(item) ? "Video" : "No caption"}
                                 </span>
                               )}
                             </span>
@@ -308,7 +321,7 @@ export default function GalleryManager() {
                             <button
                               type="button"
                               title="View"
-                              aria-label="View image"
+                              aria-label="View media"
                               className={adminIconBtn}
                               onClick={() => setViewing(item)}
                             >
@@ -317,11 +330,12 @@ export default function GalleryManager() {
                             <button
                               type="button"
                               title="Edit"
-                              aria-label="Edit image"
+                              aria-label="Edit media"
                               className={adminIconBtn}
                               onClick={() => {
                                 setEditing(item);
                                 setImageFile(null);
+                                setMediaKind(item.type === "video" ? "video" : "image");
                                 setError("");
                                 setOpen(true);
                               }}
@@ -331,7 +345,7 @@ export default function GalleryManager() {
                             <button
                               type="button"
                               title="Delete"
-                              aria-label="Delete image"
+                              aria-label="Delete media"
                               className={`${adminIconBtn} hover:border-red-500/30 hover:text-red-400`}
                               onClick={() => setDeleteTarget(item)}
                             >
@@ -366,19 +380,36 @@ export default function GalleryManager() {
             className="scrollbar-admin max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-2xl bg-[#141414] p-6 ring-1 ring-white/10"
           >
             <h2 className="text-xl font-semibold text-white">
-              {editing ? "Edit gallery image" : "Add gallery image"}
+              {editing ? "Edit gallery media" : "Add gallery media"}
             </h2>
+            <input type="hidden" name="type" value={mediaKind} />
             <ImageDropzone
               key={editing?.id ?? "new"}
-              label="Gallery image (ImageKit · images only)"
+              label="Gallery media (ImageKit · photos or videos)"
               required={!editing}
+              accept="media"
               existingImage={editing?.image}
+              existingVideo={editing?.type === "video"}
+              existingThumbnail={editing?.thumbnail}
               maxBytes={5_000_000}
-              onFileSelect={setImageFile}
+              maxVideoBytes={25_000_000}
+              onFileSelect={(file) => {
+                setImageFile(file);
+                if (file) {
+                  setMediaKind(
+                    file.type.startsWith("video/") ||
+                      /\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name)
+                      ? "video"
+                      : "image",
+                  );
+                } else {
+                  setMediaKind(editing?.type === "video" ? "video" : "image");
+                }
+              }}
             />
             <label htmlFor="gallery-caption" className="block">
               <span className="mb-1.5 block text-xs font-medium text-zinc-400">
-                Image title / caption
+                Media title / caption
               </span>
               <input
                 id="gallery-caption"
@@ -432,7 +463,7 @@ export default function GalleryManager() {
           >
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-xl font-semibold text-white">
-                {viewing.caption || "Gallery image"}
+                {viewing.caption || (isVideo(viewing) ? "Gallery video" : "Gallery image")}
               </h2>
               <button
                 type="button"
@@ -442,11 +473,22 @@ export default function GalleryManager() {
                 Close
               </button>
             </div>
-            <AdminImage
-              src={viewing.image}
-              alt={viewing.caption || "Gallery image"}
-              className="max-h-80 w-full rounded-xl object-contain ring-1 ring-white/10"
-            />
+            {isVideo(viewing) ? (
+              <video
+                src={viewing.image}
+                poster={mediaThumbnail(viewing)}
+                controls
+                playsInline
+                preload="metadata"
+                className="max-h-80 w-full rounded-xl bg-black object-contain ring-1 ring-white/10"
+              />
+            ) : (
+              <AdminImage
+                src={viewing.image}
+                alt={viewing.caption || "Gallery image"}
+                className="max-h-80 w-full rounded-xl object-contain ring-1 ring-white/10"
+              />
+            )}
             <p>
               <span className={viewing.isActive ? adminBadge : adminBadgeMuted}>
                 {viewing.isActive ? "Visible" : "Hidden"}
@@ -460,6 +502,7 @@ export default function GalleryManager() {
                 onClick={() => {
                   setEditing(viewing);
                   setImageFile(null);
+                  setMediaKind(viewing.type === "video" ? "video" : "image");
                   setViewing(null);
                   setError("");
                   setOpen(true);
@@ -485,7 +528,7 @@ export default function GalleryManager() {
         title="Are you sure to delete?"
         message={
           deleteTarget
-            ? `This will permanently delete this image${
+            ? `This will permanently delete this ${isVideo(deleteTarget) ? "video" : "image"}${
                 deleteTarget.caption ? ` (“${deleteTarget.caption}”)` : ""
               } from the gallery.`
             : ""
@@ -501,3 +544,12 @@ export default function GalleryManager() {
     </section>
   );
 }
+
+function PlayIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M9 7.5v9l7.5-4.5L9 7.5Z" fill="currentColor" className="text-white" />
+    </svg>
+  );
+}
+
