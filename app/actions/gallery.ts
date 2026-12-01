@@ -94,14 +94,13 @@ export async function createGalleryImage(formData: FormData) {
   if (!media.url || !media.type) throw new Error("Image or video is required");
 
   await dbConnect();
-  const last = await GalleryImage.findOne()
-    .sort({ sortOrder: -1 })
+  // Newest uploads should appear first, so give them the lowest sortOrder.
+  const first = await GalleryImage.findOne()
+    .sort({ sortOrder: 1 })
     .select("sortOrder")
     .lean();
   const nextOrder =
-    typeof last?.sortOrder === "number"
-      ? last.sortOrder + 1
-      : await GalleryImage.countDocuments();
+    typeof first?.sortOrder === "number" ? first.sortOrder - 1 : 0;
 
   await GalleryImage.create({
     caption: fields.caption,
