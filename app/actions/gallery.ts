@@ -57,6 +57,15 @@ function normalizeGalleryImage(row: GalleryImageRecord): GalleryImageRecord {
 
 const gallerySort = { sortOrder: 1 as const, createdAt: -1 as const };
 
+/** Place new uploads above the current top item. */
+async function nextTopSortOrder() {
+  const top = await GalleryImage.findOne({ sortOrder: { $type: "number" } })
+    .sort({ sortOrder: 1 })
+    .select("sortOrder")
+    .lean();
+  return typeof top?.sortOrder === "number" ? top.sortOrder - 1 : 0;
+}
+
 /** Active images for the public gallery page (safe fallback to []). */
 export async function listPublishedGallery(
   limit?: number,
@@ -94,13 +103,7 @@ export async function createGalleryImage(formData: FormData) {
   if (!media.url || !media.type) throw new Error("Image or video is required");
 
   await dbConnect();
-  // Newest uploads should appear first, so give them the lowest sortOrder.
-  const first = await GalleryImage.findOne()
-    .sort({ sortOrder: 1 })
-    .select("sortOrder")
-    .lean();
-  const nextOrder =
-    typeof first?.sortOrder === "number" ? first.sortOrder - 1 : 0;
+  const nextOrder = await nextTopSortOrder();
 
   await GalleryImage.create({
     caption: fields.caption,
